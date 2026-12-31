@@ -76,7 +76,7 @@ Mark any event on a scale of 4, each with its own colored flag:
 ## Installation
 
 ### From the installer
-1. Download or build `Lumina Calendar Setup <version>.exe` (see below).
+1. Download the installer from the [latest release](https://github.com/AGNIV03/Lumina-Calendar/releases/latest), or build it yourself (see below).
 2. Run it. It installs per-user (no admin rights needed) with a Start menu entry and desktop shortcut.
 3. Windows SmartScreen may warn because the app is not code-signed. Choose *More info, Run anyway*.
 
@@ -94,8 +94,8 @@ Lumina uses your own free Google Cloud OAuth credential, so your data is only ev
 Requirements: Windows 10/11 (64-bit), [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```bash
-git clone <this repo>
-cd Calendar
+git clone https://github.com/AGNIV03/Lumina-Calendar.git
+cd Lumina-Calendar
 npm install
 
 # run in development

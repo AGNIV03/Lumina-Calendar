@@ -404,7 +404,10 @@ textarea { resize: vertical; }
 .details-dot { width: 13px; height: 13px; border-radius: 4px; background: var(--c, var(--accent)); flex: 0 0 13px; }
 .details-when { font-size: 14px; }
 .details-meta { color: var(--text-2); font-size: 12.5px; }
-.details-desc { white-space: pre-wrap; line-height: 1.5; max-height: 180px; overflow-y: auto; }
+.details-desc { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; max-height: 180px; overflow-y: auto; }
+.details-desc ul, .details-desc ol { white-space: normal; padding-left: 20px; }
+.details-desc p + p { margin-top: 8px; }
+span.linklike { cursor: pointer; }
 
 .acct-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; }
 .acct-info { display: flex; flex-direction: column; }

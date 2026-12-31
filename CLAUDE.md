@@ -76,7 +76,7 @@ Other errors go to `%APPDATA%\lumina-calendar\lumina.log`.
 
 ## Conventions
 
-- Escape user and Google text with `esc()` in templates, or set `textContent`.
+- Escape user and Google text with `esc()` in templates, or set `textContent`. Event descriptions are untrusted HTML and go through `renderHtml()` in `richText.js`, never `innerHTML`. Task notes are plain text and use `linkify()`.
 - Use `dialogs.js` instead of `confirm`/`prompt`, and `toast()` for messages.
 - Colors are solid by the user's choice. Do not bring back acrylic, blur or translucent surfaces. Use the CSS variables in `styles.css` and `widget.css`, which define light and dark themes separately, and `textOn()` for text on calendar colors.
 - `README.md` is public and must not contain em dashes. Its screenshots must come from `--demo`, never from real calendars.

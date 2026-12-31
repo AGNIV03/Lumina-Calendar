@@ -448,7 +448,7 @@ function registerIpc() {
   handle('app:open-main', () => { showMainWindow(); return true; });
 
   handle('external:open', (url) => {
-    if (typeof url === 'string' && /^https:\/\//i.test(url)) shell.openExternal(url);
+    if (typeof url === 'string' && /^(https?:\/\/|mailto:)/i.test(url)) shell.openExternal(url);
     return true;
   });
 }

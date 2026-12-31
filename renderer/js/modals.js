@@ -5,6 +5,7 @@ import { toast } from './toast.js';
 import { suggestionEmails, wireLocationSuggest, mapsUrl } from './suggest.js';
 import { choiceDialog, confirmDialog } from './dialogs.js';
 import { PRIORITIES, priorityOf, usesLocalPriority } from './priority.js';
+import { renderHtml, linkify, htmlToText } from './richText.js';
 
 function dialog(cls) {
   const root = document.getElementById('modal-root');
@@ -80,6 +81,7 @@ export function openEditor(opts = {}) {
     : opts.start ? new Date(opts.start) : new Date();
 
   const dlg = dialog('editor');
+  const oldNotes = htmlToText(editing?.description || '');
   const defaultCalKey = editing?.kind === 'event'
     ? `${editing.accountEmail}::${editing.calendarId}`
     : undefined;
@@ -128,7 +130,7 @@ export function openEditor(opts = {}) {
                 ⚑<span>${PRIORITIES[p].label}</span></button>`).join('')}
           </div></div>
         <label class="row"><span>Notes</span>
-          <textarea name="description" rows="3">${esc(editing?.description || '')}</textarea></label>
+          <textarea name="description" rows="3">${esc(oldNotes)}</textarea></label>
       </div>
 
       <div class="tab-body" data-body="task" ${isTaskInit ? '' : 'hidden'}>
@@ -246,6 +248,9 @@ export function openEditor(opts = {}) {
         const [accountEmail, calendarId] = f.calendar.value.split('::');
         if (!accountEmail) throw new Error('Pick a calendar.');
         const isAllDay = f.allday.checked;
+        // the box shows plain text, so untouched notes keep their original formatting
+        const notes = f.description.value.trim();
+        const description = editing && notes === oldNotes ? editing.description : notes;
         let resource;
         if (isAllDay) {
           const startD = D.parseWhen(f.sdate.value);
@@ -254,7 +259,7 @@ export function openEditor(opts = {}) {
           resource = {
             summary: f.title.value.trim(),
             location: f.location.value.trim(),
-            description: f.description.value.trim(),
+            description,
             start: { date: f.sdate.value },
             end: { date: D.dateKey(D.addDays(endD, 1)) }, // exclusive
           };
@@ -265,7 +270,7 @@ export function openEditor(opts = {}) {
           resource = {
             summary: f.title.value.trim(),
             location: f.location.value.trim(),
-            description: f.description.value.trim(),
+            description,
             start: { dateTime: s.toISOString() },
             end: { dateTime: en.toISOString() },
           };
@@ -451,7 +456,7 @@ export function openDetails(item) {
               class="${priorityOf(item) === p ? 'active' : ''}">⚑</button>`).join('')}
         </div>` : ''}
       ${attendeesHtml}
-      ${(item.description || item.notes) ? `<p class="details-desc">${esc(item.description || item.notes)}</p>` : ''}
+      ${(item.description || item.notes) ? '<div class="details-desc"></div>' : ''}
       ${!isTask && item.organizer && !item.attendees?.length ? `<p class="details-meta muted">Organizer: ${esc(item.organizer.name || item.organizer.email)}</p>` : ''}
       <p class="details-meta muted">${esc(isTask ? `${item.tasklistTitle} · ${item.accountEmail}` : `${item.calendarSummary} · ${item.accountEmail}`)}</p>
       ${self ? `
@@ -471,6 +476,8 @@ export function openDetails(item) {
         ${!isTask && canEdit && !item.overlay ? '<button class="btn-primary" data-act="edit">Edit</button>' : ''}
       </div>
     </div>`;
+
+  dlg.querySelector('.details-desc')?.append(isTask ? linkify(item.notes) : renderHtml(item.description));
 
   // copy someone else's event onto the account that can see their calendar
   dlg.querySelector('[data-act="copy-to-mine"]')?.addEventListener('click', async (e) => {
