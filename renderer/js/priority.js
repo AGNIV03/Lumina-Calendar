@@ -12,6 +12,13 @@ export function priorityOf(item) {
   return p >= 1 && p <= 4 ? p : 1;
 }
 
+// Google rejects custom properties on special event types (birthdays,
+// out-of-office, Gmail events) and nothing can be written to read-only
+// calendars, so priority for those is stored on this PC instead.
+export function usesLocalPriority(item) {
+  return (item.eventType || 'default') !== 'default' || item.canEdit === false;
+}
+
 // Small colored flag; level 1 is the default and gets no marker.
 export function priorityFlag(item, { force = false } = {}) {
   const p = priorityOf(item);

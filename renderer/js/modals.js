@@ -4,7 +4,7 @@ import { state, loadItems } from './app.js';
 import { toast } from './toast.js';
 import { suggestionEmails, wireLocationSuggest, mapsUrl } from './suggest.js';
 import { choiceDialog, confirmDialog } from './dialogs.js';
-import { PRIORITIES, priorityOf } from './priority.js';
+import { PRIORITIES, priorityOf, usesLocalPriority } from './priority.js';
 
 function dialog(cls) {
   const root = document.getElementById('modal-root');
@@ -253,8 +253,8 @@ export function openEditor(opts = {}) {
           if (endD < startD) throw new Error('End must not be before start.');
           resource = {
             summary: f.title.value.trim(),
-            location: f.location.value.trim() || undefined,
-            description: f.description.value.trim() || undefined,
+            location: f.location.value.trim(),
+            description: f.description.value.trim(),
             start: { date: f.sdate.value },
             end: { date: D.dateKey(D.addDays(endD, 1)) }, // exclusive
           };
@@ -264,8 +264,8 @@ export function openEditor(opts = {}) {
           if (en <= s) throw new Error('End must be after start.');
           resource = {
             summary: f.title.value.trim(),
-            location: f.location.value.trim() || undefined,
-            description: f.description.value.trim() || undefined,
+            location: f.location.value.trim(),
+            description: f.description.value.trim(),
             start: { dateTime: s.toISOString() },
             end: { dateTime: en.toISOString() },
           };
@@ -292,11 +292,29 @@ export function openEditor(opts = {}) {
           if (self) attendees.push({ email: self.email, responseStatus: self.responseStatus });
           resource.attendees = attendees;
         }
-        // write an explicit priority only when it differs from what the event
-        // would inherit anyway (calendar default, or its current value)
-        const inherited = editing ? priorityOf(editing) : calDefaultPrio(f.calendar.value);
-        if (priority !== inherited) {
+        const calChanged = !!editing
+          && (accountEmail !== editing.accountEmail || calendarId !== editing.calendarId);
+        const localPrio = !!editing && !calChanged && usesLocalPriority(editing);
+        // write an explicit priority only when the event would otherwise end up
+        // with a different one than the picker shows. After a move that means
+        // comparing with the new calendar's default as well.
+        const prioChanged = !!editing && priority !== priorityOf(editing);
+        const differsFromDefault = (!editing || calChanged) && priority !== calDefaultPrio(f.calendar.value);
+        if (!localPrio && (prioChanged || differsFromDefault)) {
           resource.extendedProperties = { private: { luminaPriority: String(priority) } };
+        }
+        // special event types reject most fields, so send only what changed
+        if (localPrio) {
+          for (const k of ['summary', 'location', 'description']) {
+            if (resource[k] === editing[k]) delete resource[k];
+          }
+          const when = (t) => +D.parseWhen(t.date || t.dateTime);
+          if (isAllDay === editing.allDay
+            && when(resource.start) === +D.parseWhen(editing.start)
+            && when(resource.end) === +D.parseWhen(editing.end)) {
+            delete resource.start;
+            delete resource.end;
+          }
         }
         const opts = {};
         if (guests.length) opts.sendUpdates = f.notify.checked ? 'all' : 'none';
@@ -310,7 +328,6 @@ export function openEditor(opts = {}) {
           opts.conferenceDataVersion = 1;
         }
         if (editing) {
-          const calChanged = accountEmail !== editing.accountEmail || calendarId !== editing.calendarId;
           if (calChanged && editing.recurringEventId) {
             throw new Error("Changing the calendar of a repeating event isn't supported. Delete the series and recreate it instead.");
           }
@@ -325,13 +342,23 @@ export function openEditor(opts = {}) {
               ? 'Event moved (the Google Meet link could not be transferred)'
               : 'Event moved');
           } else {
-            await api.updateEvent({
-              accountEmail: editing.accountEmail,
-              calendarId: editing.calendarId,
-              eventId: editing.id,
-              patch: resource,
-              opts,
-            });
+            if (Object.keys(resource).length) {
+              await api.updateEvent({
+                accountEmail: editing.accountEmail,
+                calendarId: editing.calendarId,
+                eventId: editing.id,
+                patch: resource,
+                opts,
+              });
+            }
+            if (localPrio && prioChanged) {
+              await api.setLocalPriority({
+                accountEmail: editing.accountEmail,
+                calendarId: editing.calendarId,
+                eventId: editing.id,
+                priority,
+              });
+            }
             toast('Event updated');
           }
         } else {
@@ -495,10 +522,7 @@ export function openDetails(item) {
         if (scope === 'all') targetId = item.recurringEventId;
       }
       try {
-        // Google rejects custom data on locked event types (birthdays,
-        // out-of-office, Gmail events) and read-only calendars — store
-        // priority locally (this PC) for those.
-        const locked = (item.eventType && item.eventType !== 'default') || item.canEdit === false;
+        const locked = usesLocalPriority(item);
         if (locked) {
           await api.setLocalPriority({
             accountEmail: item.accountEmail,
