@@ -59,6 +59,9 @@ Mark any event on a scale of 4, each with its own colored flag:
 ### 🖥️ Desktop widget
 - A frameless rounded card that lives **on your desktop, always below other windows**. It never covers your apps.
 - Shows today's agenda plus upcoming events based on their priority, with live task checkboxes.
+- **Overdue tasks stay visible** with their original due date until you check them off, in the widget and in the Agenda view.
+- Turn each section (Today, Overdue, Upcoming, No date) on or off, and choose events and tasks, events only, or tasks only.
+- **Add a task** straight from the widget with the + button.
 - Drag it anywhere; the position is remembered. It stays fresh even when the main window is closed.
 
 <div align="center"><img src="docs/widget.png" width="360" alt="Desktop widget"/></div>
@@ -88,7 +91,7 @@ Lumina uses your own free Google Cloud OAuth credential, so your data is only ev
 
 ## Building from source
 
-Requirements: Windows 10/11, [Node.js](https://nodejs.org) 18 or newer.
+Requirements: Windows 10/11 (64-bit), [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```bash
 git clone <this repo>
@@ -110,8 +113,8 @@ npm run dist
 | | |
 |---|---|
 | Platform | Windows 10 / 11 |
-| Framework | Electron 34, vanilla ES modules, no UI framework |
-| Installer size | ~83 MB (NSIS, per-user install) |
+| Framework | Electron 45, vanilla ES modules, no UI framework |
+| Installer size | ~120 MB (NSIS, per-user install) |
 | Memory footprint | ~50 MB working set at idle |
 | Google APIs | Calendar v3, Tasks v1, OAuth 2.0 with PKCE (loopback flow) |
 | Data location | `%APPDATA%\lumina-calendar` (config JSON + DPAPI-encrypted tokens) |
