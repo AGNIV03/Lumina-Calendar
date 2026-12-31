@@ -12,6 +12,9 @@ const DEFAULTS = {
   visibility: {},      // { "email::calendarId": bool } overrides
   widgetEnabled: true,
   widgetBounds: null,  // { x, y }
+  widgetSections: { today: true, overdue: true, upcoming: true, undated: false },
+  widgetShow: 'all',   // all | events | tasks
+  widgetTaskList: '',  // "email::listId" last used by the widget's quick add
   savedContacts: [],   // [{ email, name }] pinned "Meet with" people
   localPriorities: {}, // { "email::calId::eventId": 1-4 } for events Google won't let us tag (birthdays etc.)
   calendarPriorities: {}, // { "email::calId": 2-4 } default priority for every event in a calendar
@@ -34,23 +37,31 @@ let configDegraded = false;
 let tokensDegraded = false;
 let onRecoveredFn = null;
 
+let tokens = {};                     // decrypted contents of tokens.dat
+let tokenWrites = Promise.resolve(); // tail of the save queue, so writes never overlap
+
 function onRecovered(fn) { onRecoveredFn = fn; }
 function isDegraded() { return configDegraded || tokensDegraded; }
 
-function scheduleConfigRetry() {
-  const timer = setInterval(() => {
-    try {
-      const loaded = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      config = { ...DEFAULTS, ...loaded };
-      configDegraded = false;
-      clearInterval(timer);
-      logger.log(`config recovered after startup race: ${config.accounts.length} account(s)`);
-      try { onRecoveredFn?.(); } catch {}
-    } catch { /* keys still not loaded — keep trying */ }
+function scheduleRetry() {
+  const timer = setInterval(async () => {
+    if (configDegraded) {
+      try {
+        const loaded = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+        config = { ...DEFAULTS, ...loaded };
+        configDegraded = false;
+        logger.log(`config recovered after startup race: ${config.accounts.length} account(s)`);
+      } catch { return; /* keys still not loaded — keep trying */ }
+    }
+    if (tokensDegraded) await loadTokens();
+    if (isDegraded()) return;
+    clearInterval(timer);
+    await migrateSecretIfNeeded();
+    try { onRecoveredFn?.(); } catch {}
   }, 5000);
 }
 
-function init() {
+async function init() {
   dir = app.getPath('userData');
   fs.mkdirSync(dir, { recursive: true });
   logger.init(dir);
@@ -75,16 +86,17 @@ function init() {
         // login): run degraded, keep retrying, never save over it
         configDegraded = true;
         logger.log('config.json exists but is unreadable — degraded start, retrying:', e1.message);
-        scheduleConfigRetry();
       }
     }
   }
   config = { ...DEFAULTS, ...(loaded || {}) };
   logger.log(`store loaded: ${config.accounts.length} account(s), creds=${!!config.clientId}${configDegraded ? ' (DEGRADED)' : ''}`);
+  await loadTokens();
+  if (isDegraded()) scheduleRetry();
   // move any plaintext secret into encrypted storage as early as safely possible
-  migrateSecretIfNeeded();
+  await migrateSecretIfNeeded();
   // clean up stranded temp files from interrupted saves
-  if (!configDegraded) {
+  if (!isDegraded()) {
     for (const f of [`${configPath}.tmp`, `${tokensPath}.tmp`]) {
       try { fs.unlinkSync(f); } catch {}
     }
@@ -136,40 +148,43 @@ function set(patch) {
   save();
 }
 
-function loadTokens() {
+async function loadTokens() {
+  let raw;
   try {
-    const raw = fs.readFileSync(tokensPath);
-    const json = safeStorage.isEncryptionAvailable()
-      ? safeStorage.decryptString(raw)
-      : raw.toString('utf8');
-    const parsed = JSON.parse(json);
-    if (tokensDegraded) {
-      tokensDegraded = false;
-      logger.log('tokens recovered after startup race');
-    }
-    return parsed;
+    raw = fs.readFileSync(tokensPath);
   } catch (e) {
-    let exists = false;
-    try { exists = fs.existsSync(tokensPath); } catch {}
-    if (exists && !tokensDegraded) {
-      tokensDegraded = true;
-      logger.log('tokens.dat exists but is unreadable — degraded, will retry:', e.message);
-    }
-    return {};
+    if (e.code === 'ENOENT') { tokensDegraded = false; return; } // nothing saved yet
+    raw = null;
+    noteTokensUnreadable(e);
+  }
+  if (!raw) return;
+  try {
+    const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(raw);
+    tokens = JSON.parse(result);
+    if (tokensDegraded) logger.log('tokens recovered after startup race');
+    tokensDegraded = false;
+    if (shouldReEncrypt) saveTokens().catch(() => {});
+  } catch (e) {
+    noteTokensUnreadable(e);
   }
 }
 
-function saveTokens(all) {
-  if (tokensDegraded) {
-    logger.log('token save SKIPPED: real file is unreadable (degraded start)');
-    return;
-  }
-  const json = JSON.stringify(all);
-  const data = safeStorage.isEncryptionAvailable()
-    ? safeStorage.encryptString(json)
-    : Buffer.from(json, 'utf8');
-  fs.mkdirSync(dir, { recursive: true });
-  writeFileAtomic(tokensPath, data);
+function noteTokensUnreadable(e) {
+  if (!tokensDegraded) logger.log('tokens.dat exists but is unreadable — degraded, will retry:', e.message);
+  tokensDegraded = true;
+}
+
+// Resolves once the current tokens are on disk; rejects if they could not be saved.
+function saveTokens() {
+  const write = async () => {
+    if (tokensDegraded) throw new Error('saved sign-ins are unreadable (degraded start)');
+    const data = await safeStorage.encryptStringAsync(JSON.stringify(tokens));
+    fs.mkdirSync(dir, { recursive: true });
+    writeFileAtomic(tokensPath, data);
+  };
+  const done = tokenWrites.then(write);
+  tokenWrites = done.catch((e) => logger.log('token save failed:', e.message));
+  return done;
 }
 
 // The OAuth client secret is stored under a reserved key inside the encrypted
@@ -177,48 +192,41 @@ function saveTokens(all) {
 const CREDS_KEY = '__credentials';
 
 function getClientSecret() {
-  migrateSecretIfNeeded();
   // legacy fallback: config still holds the plaintext secret until migration succeeds
-  if (config.clientSecret) return config.clientSecret;
-  return (loadTokens()[CREDS_KEY] || {}).clientSecret || '';
+  return config.clientSecret || tokens[CREDS_KEY]?.clientSecret || '';
 }
 
 function setClientSecret(secret) {
-  const all = loadTokens();
-  all[CREDS_KEY] = { ...(all[CREDS_KEY] || {}), clientSecret: secret };
-  saveTokens(all);
+  tokens[CREDS_KEY] = { ...tokens[CREDS_KEY], clientSecret: secret };
+  return saveTokens();
 }
 
-// One-time move of a plaintext secret out of config.json. Only runs when the
-// encrypted store is actually usable — never during a degraded start, and
-// never when safeStorage would fall back to writing plaintext.
-function migrateSecretIfNeeded() {
-  if (!config.clientSecret || configDegraded || tokensDegraded) return;
-  if (!safeStorage.isEncryptionAvailable()) return;
+// One-time move of a plaintext secret out of config.json. The plaintext copy is
+// dropped only after the encrypted one is safely on disk.
+async function migrateSecretIfNeeded() {
+  if (!config.clientSecret || isDegraded()) return;
   try {
-    setClientSecret(config.clientSecret);
+    await setClientSecret(config.clientSecret);
     config.clientSecret = '';
     save();
     logger.log('client secret migrated from plaintext config.json into encrypted tokens.dat');
   } catch (e) {
-    logger.log('client secret migration failed (will retry on next use):', e.message);
+    logger.log('client secret migration failed (will retry on next start):', e.message);
   }
 }
 
 function getTokens(email) {
-  return loadTokens()[email] || null;
+  return tokens[email] || null;
 }
 
 function setTokens(email, tok) {
-  const all = loadTokens();
-  all[email] = { ...(all[email] || {}), ...tok };
-  saveTokens(all);
+  tokens[email] = { ...tokens[email], ...tok };
+  return saveTokens();
 }
 
 function deleteTokens(email) {
-  const all = loadTokens();
-  delete all[email];
-  saveTokens(all);
+  delete tokens[email];
+  return saveTokens();
 }
 
 // Effective visibility for a calendar entry from Google's calendarList.

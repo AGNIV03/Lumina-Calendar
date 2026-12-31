@@ -15,8 +15,7 @@ async function accessToken(email, force = false) {
   const cfg = store.get();
   const fresh = await refreshAccessToken(cfg.clientId, store.getClientSecret(), tok.refresh_token);
   // a failed save must never break the API call — the token works in memory
-  try { store.setTokens(email, fresh); }
-  catch (e) { console.warn(`could not persist refreshed token for ${email}:`, e.message); }
+  store.setTokens(email, fresh).catch(() => {});
   return fresh.access_token;
 }
 
@@ -42,8 +41,10 @@ async function api(email, url, { method = 'GET', body, query } = {}) {
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const msg = data.error?.message || `HTTP ${res.status}`;
-    throw new Error(`Google API (${email}): ${msg}`);
+    const err = new Error(`Google API (${email}): ${data.error?.message || `HTTP ${res.status}`}`);
+    err.status = res.status;
+    err.reason = data.error?.errors?.[0]?.reason || '';
+    throw err;
   }
   return data;
 }

@@ -86,6 +86,8 @@ function items() {
     { kind: 'task', accountEmail: 'demo@example.com', tasklistId: 'list1', tasklistTitle: 'My Tasks', id: 't2', title: 'Send project proposal', notes: 'Include budget section', due: dayISO(1), completed: false },
     { kind: 'task', accountEmail: 'demo@example.com', tasklistId: 'list1', tasklistTitle: 'My Tasks', id: 't3', title: 'Book flight tickets', notes: '', due: dayISO(4), completed: false },
     { kind: 'task', accountEmail: 'demo@example.com', tasklistId: 'list1', tasklistTitle: 'My Tasks', id: 't4', title: 'Renew gym membership', notes: '', due: null, completed: false },
+    { kind: 'task', accountEmail: 'demo@example.com', tasklistId: 'list1', tasklistTitle: 'My Tasks', id: 't6', title: 'Return library books', notes: '', due: dayISO(-2), completed: false },
+    { kind: 'task', accountEmail: 'demo@example.com', tasklistId: 'list1', tasklistTitle: 'My Tasks', id: 't7', title: 'Reply to landlord', notes: '', due: dayISO(-5), completed: false },
     { kind: 'task', accountEmail: 'demo@example.com', tasklistId: 'list1', tasklistTitle: 'My Tasks', id: 't5', title: 'Submit expense report', notes: '', due: dayISO(-1), completed: true },
   ];
   return { events, tasks };

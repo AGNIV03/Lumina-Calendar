@@ -295,8 +295,18 @@ export function openSettings({ onboarding = false } = {}) {
       </section>
 
       <section>
-        <h3>App</h3>
+        <h3>Desktop widget</h3>
         <label class="row check"><input type="checkbox" name="widget" ${state.widgetEnabled ? 'checked' : ''}/><span>Show desktop widget</span></label>
+        <label class="row"><span>Contents</span>
+          <select name="widget-show">${[['all', 'Events and tasks'], ['events', 'Events only'], ['tasks', 'Tasks only']].map(([v, l]) =>
+            `<option value="${v}" ${v === state.widgetShow ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <div class="row"><span>Sections</span>
+          <div class="check-grid">${[['today', 'Today'], ['overdue', 'Overdue tasks'], ['upcoming', 'Upcoming'], ['undated', 'Tasks without a date']].map(([k, l]) =>
+            `<label class="row check"><input type="checkbox" data-section="${k}" ${state.widgetSections?.[k] ? 'checked' : ''}/><span>${l}</span></label>`).join('')}</div></div>
+      </section>
+
+      <section>
+        <h3>App</h3>
         <label class="row check"><input type="checkbox" name="startup" ${state.launchAtStartup ? 'checked' : ''}/><span>Launch at startup (hidden in tray)</span></label>
         <p class="muted small-text">Closing the window keeps Lumina running in the tray so the widget stays fresh.</p>
       </section>
@@ -347,6 +357,16 @@ export function openSettings({ onboarding = false } = {}) {
     try { await api.setWidgetEnabled(e.target.checked); state.widgetEnabled = e.target.checked; }
     catch (err) { toast(err.message, 'error'); }
   };
+  dlg.querySelector('[name=widget-show]').onchange = async (e) => {
+    try { await api.setWidgetOptions({ show: e.target.value }); }
+    catch (err) { toast(err.message, 'error'); }
+  };
+  dlg.querySelectorAll('[data-section]').forEach((cb) => {
+    cb.onchange = async () => {
+      try { await api.setWidgetOptions({ sections: { [cb.dataset.section]: cb.checked } }); }
+      catch (err) { toast(err.message, 'error'); }
+    };
+  });
   dlg.querySelector('[name=startup]').onchange = async (e) => {
     try { await api.setLaunchAtStartup(e.target.checked); state.launchAtStartup = e.target.checked; }
     catch (err) { toast(err.message, 'error'); }

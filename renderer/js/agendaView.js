@@ -1,6 +1,9 @@
 import * as D from './dates.js';
 import { priorityFlag } from './priority.js';
 
+const MAX_OVERDUE = 5;
+let overdueExpanded = false;
+
 export function renderAgenda(root, ctx) {
   const { state } = ctx;
   const today = D.startOfDay(new Date());
@@ -17,6 +20,23 @@ export function renderAgenda(root, ctx) {
   }
 
   let any = false;
+  const overdue = D.overdueTasks(state.items.tasks);
+  if (overdue.length) {
+    const sec = taskSection('Overdue', overdueExpanded ? overdue : overdue.slice(0, MAX_OVERDUE), ctx);
+    if (!overdueExpanded && overdue.length > MAX_OVERDUE) {
+      const more = document.createElement('button');
+      more.className = 'chip more';
+      more.textContent = `+${overdue.length - MAX_OVERDUE} more`;
+      more.onclick = () => {
+        overdueExpanded = true;
+        more.remove();
+        for (const t of overdue.slice(MAX_OVERDUE)) sec.appendChild(row(t, ctx));
+      };
+      sec.appendChild(more);
+    }
+    wrap.appendChild(sec);
+    any = true;
+  }
   for (let i = 0; i < 30; i++) {
     const date = D.addDays(today, i);
     const items = D.sortDayItems(byDay.get(D.dateKey(date)) || []);
@@ -36,16 +56,9 @@ export function renderAgenda(root, ctx) {
     wrap.appendChild(day);
   }
 
-  const undated = state.items.tasks.filter((t) => !t.due && !t.completed);
+  const undated = D.undatedTasks(state.items.tasks);
   if (undated.length) {
-    const day = document.createElement('div');
-    day.className = 'agenda-day';
-    const head = document.createElement('div');
-    head.className = 'agenda-day-head';
-    head.textContent = 'Tasks without a date';
-    day.appendChild(head);
-    for (const t of undated) day.appendChild(row(t, ctx));
-    wrap.appendChild(day);
+    wrap.appendChild(taskSection('Tasks without a date', undated, ctx));
     any = true;
   }
 
@@ -58,6 +71,17 @@ export function renderAgenda(root, ctx) {
   root.appendChild(wrap);
 }
 
+function taskSection(title, tasks, ctx) {
+  const sec = document.createElement('div');
+  sec.className = 'agenda-day';
+  const head = document.createElement('div');
+  head.className = 'agenda-day-head';
+  head.textContent = title;
+  sec.appendChild(head);
+  for (const t of tasks) sec.appendChild(row(t, ctx));
+  return sec;
+}
+
 function row(item, ctx) {
   const r = document.createElement('button');
   r.className = 'agenda-row';
@@ -66,7 +90,9 @@ function row(item, ctx) {
     if (item.completed) r.classList.add('done');
     r.innerHTML = `<span class="a-check">${item.completed ? '☑' : '☐'}</span><span class="a-title"></span><span class="a-sub"></span>`;
     r.querySelector('.a-title').textContent = item.title;
-    r.querySelector('.a-sub').textContent = item.tasklistTitle || 'Task';
+    const list = item.tasklistTitle || 'Task';
+    const overdue = D.overdueTasks([item]).length > 0;
+    r.querySelector('.a-sub').textContent = overdue ? `${D.fmtDue(item)} · ${list}` : list;
   } else {
     r.style.setProperty('--c', item.color);
     if (item.declined) r.classList.add('declined');

@@ -378,6 +378,7 @@ dialog.settings { width: min(560px, 94vw); max-height: 86vh; overflow-y: auto; }
 .row.two { flex-direction: row; gap: 12px; }
 .row.two label { flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .row.check { flex-direction: row; align-items: center; gap: 8px; cursor: pointer; }
+.check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding-top: 2px; }
 .row.check input { accent-color: var(--accent); width: 15px; height: 15px; }
 .dt { display: flex; flex-direction: column; gap: 6px; }
 .dt input { width: 100%; }

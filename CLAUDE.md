@@ -37,7 +37,7 @@ If electron-builder fails with "cannot move the file to a different disk drive" 
 $env:ELECTRON_BUILDER_CACHE = "A:\Calendar\.ebcache"; npm run dist
 ```
 
-`electronDist` and `electronVersion` in `package.json` exist for the same reason. Keep `electronVersion` equal to the installed `electron` version when upgrading.
+`electronDist` in `package.json` exists for the same reason. Electron no longer downloads itself during `npm install`, so `dist` runs `install-electron` first. The `overrides` block forces patched versions of packages that electron-builder pins to vulnerable ones. Remove an entry once electron-builder ships a fixed version.
 
 ### Running the real app from an agent shell
 
@@ -59,11 +59,11 @@ Other errors go to `%APPDATA%\lumina-calendar\lumina.log`.
 
 **Rendering.** `renderer/js/app.js` holds the single mutable `state` object. Each view is a function that rebuilds `#view` from scratch and receives its callbacks through `ctx`. `loadItems` renders at once with stale data, then again when data arrives, and uses `loadSeq` to drop superseded responses. `app.js` and `modals.js`/`settings.js`/`suggest.js` import each other, so do not use `state` at module top level in those files.
 
-**Partial failure is reported, not hidden.** `getItems` returns an `errors` array alongside whatever loaded. The main window shows a banner and both windows retry every 15 seconds. Keep this: an empty calendar with no message looks like data loss.
+**Partial failure is reported, not hidden.** `getItems` returns an `errors` array alongside whatever loaded. The main window shows a banner and both windows retry every 15 seconds. Keep this: an empty calendar with no message looks like data loss. Permanent Tasks errors, such as an account with Google Tasks disabled, are only logged, because retrying them would show a warning forever.
 
-**Storage** (`main/store.js`). `config.json` holds settings. `tokens.dat` is encrypted with `safeStorage` and holds OAuth tokens per email plus the client secret under `__credentials`. Read the secret with `store.getClientSecret()`, never from config. If a file exists but cannot be read, the store goes into degraded mode, which blocks saves so defaults cannot overwrite real data. `writeFileAtomic` falls back to copying because renames fail with `EXDEV` on some setups.
+**Storage** (`main/store.js`). `config.json` holds settings. `tokens.dat` is encrypted with the async `safeStorage` API and holds OAuth tokens per email plus the client secret under `__credentials`. It is decrypted once in `store.init()` and kept in memory, so token getters are synchronous, while setters return a promise that resolves once the file is saved. Read the secret with `store.getClientSecret()`, never from config. If a file exists but cannot be read, the store goes into degraded mode, which blocks saves so defaults cannot overwrite real data. `writeFileAtomic` falls back to copying because renames fail with `EXDEV` on some setups.
 
-**Widget** (`main/widgets.js`). It must never cover other apps. It calls `SetWindowPos(HWND_BOTTOM)` through `koffi` on show, focus and move.
+**Widget** (`main/widgets.js`). It must never cover other apps. It calls `SetWindowPos(HWND_BOTTOM)` through `koffi` on show, focus and move. Its sections and contents are set in the main window's Settings and stored as `widgetSections` and `widgetShow`. Like `app.js`, `widget.js` drops superseded responses with its own `loadSeq`.
 
 ## Domain rules
 

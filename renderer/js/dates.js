@@ -96,6 +96,25 @@ export function itemDayKeys(item) {
   return keys;
 }
 
+// Unfinished tasks due before today, most recently due first so long-abandoned
+// ones never push out what was missed this week.
+export function overdueTasks(tasks) {
+  const today = dateKey(new Date());
+  return tasks.filter((t) => t.due && !t.completed && t.due < today)
+    .sort((a, b) => b.due.localeCompare(a.due) || a.title.localeCompare(b.title));
+}
+
+export function undatedTasks(tasks) {
+  return tasks.filter((t) => !t.due && !t.completed);
+}
+
+export function fmtDue(task) {
+  const d = parseWhen(task.due);
+  const opts = { month: 'short', day: 'numeric' };
+  if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+  return `Due ${d.toLocaleDateString([], opts)}`;
+}
+
 export function itemSortValue(item) {
   if (item.kind === 'task') return item.completed ? 2 : 1; // tasks after all-day events
   if (item.allDay) return 0;

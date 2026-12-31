@@ -234,6 +234,8 @@ async function refreshState() {
     calendars: s.calendars,
     weekStart: s.weekStart ?? 1,
     widgetEnabled: s.widgetEnabled,
+    widgetSections: s.widgetSections,
+    widgetShow: s.widgetShow,
     launchAtStartup: s.launchAtStartup,
     clientId: s.clientId,
     savedContacts: s.savedContacts || [],
@@ -288,6 +290,12 @@ async function boot() {
     openSettings({ onboarding: true });
   }
   await loadItems();
+  // the month view fits its rows to the window height
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (state.view === 'month') renderView(); }, 120);
+  });
   // keep "today" highlight fresh across midnight
   setInterval(() => renderView(), 15 * 60 * 1000);
 }

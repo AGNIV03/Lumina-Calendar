@@ -13,16 +13,36 @@
         <div id="w-day"></div>
         <div id="w-date"></div>
       </div>
-      <button id="w-open" title="Open Lumina Calendar">⤢</button>
+      <div id="w-actions">
+        <button id="w-add" title="Add a task" aria-label="Add a task" aria-expanded="false">＋</button>
+        <button id="w-open" title="Open Lumina Calendar" aria-label="Open Lumina Calendar">⤢</button>
+      </div>
     </header>
+    <form id="w-form" hidden>
+      <input name="title" placeholder="Add a task" aria-label="Task title" autocomplete="off" required />
+      <div class="w-form-row">
+        <input name="due" type="date" aria-label="Due date" />
+        <button type="submit">Add</button>
+      </div>
+      <select name="list" aria-label="Task list"></select>
+    </form>
+    <div id="w-note" role="status" hidden></div>
     <div id="w-body">
-      <section>
+      <section data-section="today" hidden>
         <h2>Today</h2>
-        <div id="w-today" class="w-list"></div>
+        <div class="w-list"></div>
       </section>
-      <section>
+      <section data-section="overdue" hidden>
+        <h2>Overdue</h2>
+        <div class="w-list"></div>
+      </section>
+      <section data-section="upcoming" hidden>
         <h2>Upcoming</h2>
-        <div id="w-upcoming" class="w-list"></div>
+        <div class="w-list"></div>
+      </section>
+      <section data-section="undated" hidden>
+        <h2>No date</h2>
+        <div class="w-list"></div>
       </section>
     </div>
   </div>

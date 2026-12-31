@@ -63,6 +63,14 @@ function showMainWindow() {
   return createMainWindow();
 }
 
+// The first capture of a window that is covered by another returns a stale
+// frame, but it makes the window paint a current one.
+async function snapshot(win) {
+  await win.webContents.capturePage();
+  await new Promise((r) => setTimeout(r, 300));
+  return win.webContents.capturePage();
+}
+
 const themeBg = () => (nativeTheme.shouldUseDarkColors ? '#16181f' : '#f2f3f8');
 
 function createMainWindow() {
@@ -127,13 +135,13 @@ function createMainWindow() {
             await mainWin.webContents.executeJavaScript(process.env.SMOKE_JS);
             await new Promise((r) => setTimeout(r, 1200));
           }
-          const img = await mainWin.webContents.capturePage();
+          const img = await snapshot(mainWin);
           const out = process.env.SMOKE_OUT || path.join(app.getPath('temp'), 'lumina-smoke.png');
           require('fs').writeFileSync(out, img.toPNG());
           console.log('SMOKE_SAVED', out);
           const w = widgets.getWindow() || widgets.createWidget();
           await new Promise((r) => setTimeout(r, 1800));
-          const wimg = await w.webContents.capturePage();
+          const wimg = await snapshot(w);
           const wout = out.replace(/\.png$/, '-widget.png');
           require('fs').writeFileSync(wout, wimg.toPNG());
           console.log('SMOKE_SAVED', wout);
@@ -240,6 +248,8 @@ function registerIpc() {
       accounts: IS_DEMO ? demo.accounts() : cfg.accounts,
       clientId: cfg.clientId,
       widgetEnabled: cfg.widgetEnabled,
+      widgetSections: cfg.widgetSections,
+      widgetShow: cfg.widgetShow,
       launchAtStartup: cfg.launchAtStartup,
       weekStart: cfg.weekStart,
       savedContacts: cfg.savedContacts,
@@ -247,11 +257,11 @@ function registerIpc() {
     };
   });
 
-  handle('creds:set', ({ clientId, clientSecret }) => {
+  handle('creds:set', async ({ clientId, clientSecret }) => {
     store.set({ clientId: (clientId || '').trim() });
     // leaving the secret blank keeps the previously saved one; when provided it
     // goes straight into encrypted storage, never touching config.json
-    if (clientSecret) store.setClientSecret(clientSecret.trim());
+    if (clientSecret) await store.setClientSecret(clientSecret.trim());
     return true;
   });
 
@@ -263,7 +273,7 @@ function registerIpc() {
     }
     const result = await oauth.authorize(cfg.clientId, clientSecret);
     const { email, name, picture, ...tokens } = result;
-    store.setTokens(email, tokens);
+    await store.setTokens(email, tokens);
     const accounts = cfg.accounts.filter((a) => a.email !== email);
     accounts.push({ email, name, picture });
     store.set({ accounts });
@@ -274,7 +284,7 @@ function registerIpc() {
   handle('account:remove', async (email) => {
     const cfg = store.get();
     store.set({ accounts: cfg.accounts.filter((a) => a.email !== email) });
-    store.deleteTokens(email);
+    await store.deleteTokens(email);
     await sync.refreshNow();
     return true;
   });
@@ -413,6 +423,21 @@ function registerIpc() {
     return true;
   });
 
+  handle('widget:get-options', () => {
+    const { widgetSections, widgetShow, widgetTaskList } = store.get();
+    return { widgetSections, widgetShow, widgetTaskList };
+  });
+
+  handle('widget:set-options', ({ sections, show, taskList }) => {
+    const patch = {};
+    if (sections) patch.widgetSections = { ...store.get().widgetSections, ...sections };
+    if (show) patch.widgetShow = show;
+    if (taskList) patch.widgetTaskList = taskList;
+    store.set(patch);
+    broadcastDataChanged();
+    return true;
+  });
+
   handle('settings:launch-at-startup', (enabled) => {
     setLaunchAtStartup(enabled);
     return true;
@@ -428,9 +453,9 @@ function registerIpc() {
   });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   logger.boot('whenReady fired');
-  store.init();
+  await store.init();
   logger.boot(`store.init done: accounts=${store.get().accounts.length} degraded=${store.isDegraded()}`);
   if (!store.isDegraded()) applyLoginItem();
   // login-time EFS race: when the real config becomes readable, reload live

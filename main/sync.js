@@ -4,11 +4,13 @@
 const store = require('./store');
 const google = require('./google');
 const demo = require('./demo');
+const logger = require('./log');
 
 const TTL = 5 * 60 * 1000;
 const REFRESH_INTERVAL = 5 * 60 * 1000;
 
 const cache = new Map(); // key -> { ts, items }
+let cacheGen = 0; // bumped on invalidate, so a fetch that started earlier can't re-cache old data
 let calendarsCache = { ts: 0, byAccount: new Map() };
 let taskListsCache = { ts: 0, lists: [] };
 let broadcastFn = () => {};
@@ -20,8 +22,13 @@ function setBroadcast(fn) { broadcastFn = fn; }
 function broadcast() { try { broadcastFn(); } catch {} }
 
 function invalidate() {
+  cacheGen++;
   cache.clear();
   taskListsCache.ts = 0;
+}
+
+function cachePut(key, items, gen) {
+  if (gen === cacheGen) cache.set(key, { ts: Date.now(), items });
 }
 
 function invalidateCalendars() {
@@ -189,11 +196,12 @@ async function fetchCalendarMonth(email, cal, bucket, force) {
   const key = `ev|${email}|${cal.id}|${bucket.key}`;
   const hit = cache.get(key);
   if (!force && hit && Date.now() - hit.ts < TTL) return hit.items;
+  const gen = cacheGen;
   const raw = await google.listEvents(email, cal.id, bucket.start, bucket.end);
   const items = raw
     .filter((e) => e.status !== 'cancelled')
     .map((e) => normalizeEvent(email, cal, e));
-  cache.set(key, { ts: Date.now(), items });
+  cachePut(key, items, gen);
   return items;
 }
 
@@ -207,6 +215,20 @@ async function fetchCalendarRange(email, cal, startISO, endISO, force) {
   return [...seen.values()];
 }
 
+// An account can be barred from Tasks for good (e.g. switched off by a
+// Workspace admin). Retrying that forever would only leave a permanent warning.
+const isPermanent = (e) =>
+  [400, 403, 404].includes(e.status) && !/limit|quota/i.test(e.reason);
+
+// Collects failures worth retrying; logs the ones that are not.
+function retryable(results) {
+  const errs = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
+  for (const e of errs) logger.log(`tasks fetch failed: ${e.message}`);
+  return errs.filter((e) => !isPermanent(e));
+}
+
+let taskListsFailed = false;
+
 async function getTaskLists(force = false) {
   if (isDemo()) return demo.taskLists();
   const cfg = store.get();
@@ -214,21 +236,26 @@ async function getTaskLists(force = false) {
     return taskListsCache.lists;
   }
   const lists = [];
-  await Promise.allSettled(cfg.accounts.map(async (acct) => {
+  const results = await Promise.allSettled(cfg.accounts.map(async (acct) => {
     const ls = await google.listTaskLists(acct.email);
     for (const l of ls) lists.push({ accountEmail: acct.email, id: l.id, title: l.title });
   }));
-  if (lists.length) taskListsCache = { ts: Date.now(), lists };
+  taskListsFailed = retryable(results).length > 0;
+  if (lists.length && !taskListsFailed) taskListsCache = { ts: Date.now(), lists };
   return lists;
 }
 
+// Returns { items, failed }. A partial result is never cached, so the next
+// request tries again.
 async function fetchTasks(force) {
+  const gen = cacheGen;
   const lists = await getTaskLists(force);
+  const listsFailed = taskListsFailed;
   const key = 'tasks|all';
   const hit = cache.get(key);
-  if (!force && hit && Date.now() - hit.ts < TTL) return hit.items;
+  if (!force && hit && Date.now() - hit.ts < TTL) return { items: hit.items, failed: listsFailed };
   const items = [];
-  await Promise.allSettled(lists.map(async (l) => {
+  const results = await Promise.allSettled(lists.map(async (l) => {
     const raw = await google.listTasks(l.accountEmail, l.id);
     for (const t of raw) {
       if (t.deleted) continue;
@@ -245,8 +272,9 @@ async function fetchTasks(force) {
       });
     }
   }));
-  cache.set(key, { ts: Date.now(), items });
-  return items;
+  const failed = retryable(results).length > 0 || listsFailed;
+  if (!failed) cachePut(key, items, gen);
+  return { items, failed };
 }
 
 // Main entry: everything the renderer needs for a date range.
@@ -281,7 +309,8 @@ async function getItems({ start, end, force = false } = {}) {
   if (failed && !errors.length) {
     errors.push(`${failed} calendar${failed > 1 ? 's' : ''} failed to load.`);
   }
-  const tasks = await fetchTasks(force).catch(() => []);
+  const { items: tasks, failed: tasksFailed } = await fetchTasks(force);
+  if (tasksFailed && !errors.length) errors.push("Can't load Google Tasks.");
   return { events, tasks, errors };
 }
 

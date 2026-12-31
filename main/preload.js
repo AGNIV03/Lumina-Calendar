@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('api', {
   addContact: (p) => ipcRenderer.invoke('contacts:add', p),
   removeContact: (email) => ipcRenderer.invoke('contacts:remove', email),
   setWidgetEnabled: (b) => ipcRenderer.invoke('widget:set-enabled', b),
+  getWidgetOptions: () => ipcRenderer.invoke('widget:get-options'),
+  setWidgetOptions: (p) => ipcRenderer.invoke('widget:set-options', p),
   setLaunchAtStartup: (b) => ipcRenderer.invoke('settings:launch-at-startup', b),
   refreshNow: () => ipcRenderer.invoke('sync:refresh'),
   openMain: () => ipcRenderer.invoke('app:open-main'),

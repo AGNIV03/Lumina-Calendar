@@ -4,6 +4,10 @@ import { priorityFlag } from './priority.js';
 import { overlayEvents } from './overlay.js';
 
 const LANE_H = 20; // px per spanning-bar lane
+// Must match styles.css: .month-head, .week-head plus cell padding, .chip plus its gap.
+const MONTH_HEAD_H = 32;
+const WEEK_CHROME_H = 34;
+const CHIP_H = 22;
 
 function el(tag, cls) {
   const x = document.createElement(tag);
@@ -46,14 +50,15 @@ export function renderMonth(root, ctx) {
   wrap.appendChild(head);
 
   const grid = el('div', 'month-grid');
+  const weekH = (root.clientHeight - MONTH_HEAD_H) / 6;
   for (let w = 0; w < 6; w++) {
-    grid.appendChild(weekRow(w, gridStart, today, spans, byDay, ctx));
+    grid.appendChild(weekRow(w, gridStart, today, spans, byDay, weekH, ctx));
   }
   wrap.appendChild(grid);
   root.appendChild(wrap);
 }
 
-function weekRow(w, gridStart, today, spans, byDay, ctx) {
+function weekRow(w, gridStart, today, spans, byDay, weekH, ctx) {
   const { state } = ctx;
   const days = Array.from({ length: 7 }, (_, i) => D.addDays(gridStart, w * 7 + i));
   const weekKeys = days.map(D.dateKey);
@@ -115,8 +120,8 @@ function weekRow(w, gridStart, today, spans, byDay, ctx) {
     week.appendChild(spansEl);
   }
 
-  // single-day chips (fewer fit when spanning lanes take up room)
-  const maxChips = Math.max(1, 4 - lanes);
+  // single-day chips: as many as fit below the spanning lanes
+  const maxChips = Math.max(1, Math.floor((weekH - WEEK_CHROME_H - lanes * LANE_H) / CHIP_H));
   const cells = el('div', 'week-cells');
   for (const date of days) {
     const cell = el('div', 'month-cell');
