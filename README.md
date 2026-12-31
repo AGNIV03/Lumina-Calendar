@@ -134,9 +134,9 @@ npm run dist
 
 ## License
 
-**Free to use and share, no modifications.**
+**Free to use and to modify for yourself. No redistribution.**
 
-You may download, install and use unmodified copies of this software free of charge. You may **not** modify, redistribute the software or distribute modified or derivative versions. See [LICENSE](LICENSE) for the full terms. All rights reserved by the author.
+You may download, install and use this software free of charge, and modify your own copy however you like for your own use. You may **not** redistribute the software, modified or unmodified. See [LICENSE](LICENSE) for the full terms. All rights reserved by the author.
 
 ## Bug reports and feedback
 
